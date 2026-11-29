@@ -40,6 +40,15 @@ const securityHeaders = [
 
 const nextConfig = {
   reactStrictMode: true,
+  images: {
+    // STEP 4A-2 — right-size every optimized image request.
+    // Hard cap at 1920px: a phone (or a 2x desktop at 1920 CSS) previously
+    // received w=3840 photos — far heavier than any screen needs. The
+    // optimizer never upscales beyond the source file, so a 1600px photo
+    // still serves at most 1600px. Quality stays at the built-in default
+    // (75) — per-image overrides were removed to match.
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
+  },
   // postgres.js uses `new URL('.', import.meta.url)` for stack-trace cleanup,
   // which webpack turns into a raw (untranspiled) asset and the minifier
   // rejects. Externalize it — the server requires it from node_modules at

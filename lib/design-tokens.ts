@@ -54,8 +54,8 @@ export const HERO_SLIDES: HeroSlide[] = [
   },
 ];
 
-/** Autoplay interval between slides (ms). */
-export const SLIDE_INTERVAL_MS = 6000;
+/** Autoplay interval between slides (ms). STEP 4A-2: 4000 (was 6000). */
+export const SLIDE_INTERVAL_MS = 4000;
 
 /** Crossfade duration between slides (ms) — matches Framer variants. */
-export const SLIDE_FADE_MS = 1400;
+export const SLIDE_FADE_MS = 1200;

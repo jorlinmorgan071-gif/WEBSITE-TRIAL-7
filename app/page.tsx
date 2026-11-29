@@ -18,7 +18,7 @@ import { getCatalogue } from "@/lib/server/catalogue";
 export const metadata: Metadata = {
   title: "Lake Flavour — Order Fried Omena Online in Nairobi",
   description:
-    "Premium Fried Omena from Lake Victoria. Order online — fresh, crispy, delivered within Nairobi. Pay on delivery with cash or M-Pesa.",
+    "Fried omena from Lake Victoria — washed to remove stones and shell, fried in fresh vegetable oil, prepared to your taste. Order online, delivered within Nairobi. Pay on delivery with cash or M-Pesa.",
 };
 
 /** Revalidate the database-backed catalogue every 5 minutes. */

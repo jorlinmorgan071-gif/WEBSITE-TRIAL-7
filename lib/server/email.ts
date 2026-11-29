@@ -30,7 +30,7 @@ interface EmailJob {
 
 async function sendViaResend(
   job: EmailJob
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; id?: string } | { ok: false; error: string }> {
   const env = getServerEnv();
   if (!env.resendApiKey) {
     return { ok: false, error: "RESEND_API_KEY is not configured" };
@@ -54,7 +54,10 @@ async function sendViaResend(
       const body = await res.text().catch(() => "");
       return { ok: false, error: `Resend responded ${res.status}: ${body.slice(0, 180)}` };
     }
-    return { ok: true };
+    // Resend answers { id: "…" } on success — surface it in the logs so a
+    // real send can be traced in the provider dashboard (no secrets here).
+    const body = await res.json().catch(() => ({}));
+    return { ok: true, id: typeof body?.id === "string" ? body.id : undefined };
   } catch (error) {
     return {
       ok: false,
@@ -159,7 +162,11 @@ export async function sendOrderNotifications(order: DbOrder): Promise<void> {
   } else {
     const result = await sendViaResend(ownerEmailJob(order));
     if (result.ok) {
-      console.log(`[email] owner notification sent for ${order.order_number}`);
+      console.log(
+        `[email] owner notification sent for ${order.order_number}${
+          result.id ? ` (Resend id ${result.id})` : ""
+        }`
+      );
     } else {
       console.error(`[email] owner notification FAILED for ${order.order_number}: ${result.error}`);
       await recordEvent(order.id, "notification_failed", `Owner email failed. ${result.error}`.slice(0, 300));

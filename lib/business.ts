@@ -36,11 +36,10 @@ export const BUSINESS: BusinessInfo = {
   whatsapp: "254768859022",
   displayPhone: "0768 859 022",
   currency: "KES",
-  // TODO: confirm the handles with the owner — icons stay hidden
-  // until each link is filled in.
+  // Owner-confirmed handles. An empty string ("") hides that icon.
   social: {
     tiktok: "",
-    instagram: "",
+    instagram: "https://www.instagram.com/fried0mena",
     facebook: "",
   },
 };

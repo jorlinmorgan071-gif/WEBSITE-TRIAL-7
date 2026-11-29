@@ -34,8 +34,11 @@ export interface ProductOption {
 
 /** One product photo. */
 export interface ProductImage {
-  /** Path from /public, e.g. "/images/products/fried-omena-1.jpg". */
+  /** Full-size file path from /public (the photo's own width — never
+   *  upscaled; the owner's photos are 1200px). */
   src: string;
+  /** 800px mobile variant (served to phones — same photo, ~half the bytes). */
+  srcMobile: string;
   /** What screen readers should say about the photo. */
   alt: string;
 }
@@ -90,16 +93,23 @@ export const PRODUCTS: Product[] = [
       { id: "2kg", label: "2 kg", localName: "1 gorogoro", priceKes: 800 },
     ],
     defaultOptionId: "1kg",
-    // TODO: replace with real product photos — these reuse the Step 1
-    // landing images as temporary placeholders.
+    // STEP 4A-2 — the owner's real product photos (WebP, 1200px source +
+    // 800px mobile variant; never upscaled). The first is the main shot.
     images: [
       {
-        src: "/images/landing/hero-1.webp",
-        alt: "A bag of Lake Flavour fried omena standing on a wooden board",
+        src: "/images/products/fried-omena-1.webp",
+        srcMobile: "/images/products/fried-omena-1-800.webp",
+        alt: "A clear bag of Lake Flavour fried omena standing on a wooden board",
       },
       {
-        src: "/images/landing/hero-5.webp",
-        alt: "Bag of fried omena with a chef, knife and chillies in the kitchen",
+        src: "/images/products/fried-omena-2.webp",
+        srcMobile: "/images/products/fried-omena-2-800.webp",
+        alt: "Five clear bags of Lake Flavour fried omena arranged on a wooden board",
+      },
+      {
+        src: "/images/products/fried-omena-3.webp",
+        srcMobile: "/images/products/fried-omena-3-800.webp",
+        alt: "A pile of Lake Flavour fried omena on a wooden serving board",
       },
     ],
   },

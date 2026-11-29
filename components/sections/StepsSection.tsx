@@ -31,6 +31,7 @@ import {
 } from "framer-motion";
 import { COOKING_STEPS, STEPS_HEADING, STEPS_SUBHEADING } from "@/lib/steps";
 import { EASE_LUXE, MASK_FULL_PCT, VIEWER } from "@/lib/viewer-tokens";
+import { preloadAndDecode, useIsMobileViewport } from "@/lib/image-preload";
 
 // The fullscreen viewer is only needed once a user opens it — its code
 // (drag, mask, focus-trap logic) is split out of the initial chunk.
@@ -39,6 +40,9 @@ const StepLightbox = dynamic(() => import("@/components/StepLightbox"), {
 });
 
 const TOTAL = COOKING_STEPS.length;
+
+/** The CSS width a step image occupies (matches the sizes attribute). */
+const STEP_IMG_CSS_WIDTH = { mobile: () => window.innerWidth, desktop: 896 };
 
 /** Radial mask used by the sharp reveal layer (feathered focus). */
 const radialMask = (pct: number) =>
@@ -57,6 +61,12 @@ export default function StepsSection() {
   const sectionRef = useRef<HTMLElement>(null);
   /** True once the section has entered the viewport (entrance pop). */
   const [entered, setEntered] = useState(false);
+  /** True once the section is within about one viewport of the screen —
+   *  step photos are preloaded + decoded from here (BEFORE entering). */
+  const [near, setNear] = useState(false);
+  const isMobile = useIsMobileViewport(); // null until measured (one frame)
+  /** Step indices whose photo is already preloading + decoding. */
+  const decodedRef = useRef<Set<number>>(new Set());
 
   /* Reduced-motion must be applied AFTER mount: the server cannot know
    * the user's OS setting, so branching the render on it directly makes
@@ -94,7 +104,25 @@ export default function StepsSection() {
     if (index > 0) goTo(index - 1, -1);
   }, [index, goTo]);
 
-  /* ---------- entrance (once) + keyboard arrows while in view ---------- */
+  /* ---------- approach + entrance (once) + keyboard arrows ---------- */
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el) return;
+    // NEAR — one viewport before entering: start preloading + decoding
+    // steps 1 and 2 so the card is never empty when it scrolls in.
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNear(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "100% 0px 100% 0px", threshold: 0 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   useEffect(() => {
     const el = sectionRef.current;
@@ -135,18 +163,27 @@ export default function StepsSection() {
     return () => window.removeEventListener("keydown", onKey);
   }, [nextStep, prevStep, lightboxOpen]);
 
-  /* ---------- preload neighbours ----------
-   * Only once the section has entered the viewport — keeps the initial
-   * page load free of step-image fetches the user hasn't scrolled to. */
+  /* ---------- preload + decode ----------
+   * As soon as the section is NEAR (about one viewport away): steps 1 and
+   * 2. After each step is shown: the next two. The 800px variants serve
+   * mobile; the exact optimized url is warmed so the mounted <Image> is a
+   * cache hit (see lib/image-preload.ts). The tiny blurred placeholder
+   * always covers the card while a photo settles, so it is never empty. */
   useEffect(() => {
-    if (!entered) return;
-    [index - 1, index + 1].forEach((i) => {
-      if (i < 0 || i >= TOTAL) return;
-      const img = new window.Image();
-      img.src = COOKING_STEPS[i].src;
-      img.src = COOKING_STEPS[i].srcMobile;
-    });
-  }, [index, entered]);
+    // wait for the viewport to be measured so the FIRST preload already
+    // carries the right variant (never fetch desktop AND 800px for one step)
+    if (!near || isMobile === null) return;
+    // Plain array (no Set iteration — keeps the tsconfig target happy);
+    // duplicates are filtered by the decodedRef check below.
+    const targets = [0, 1, index, index + 1, index + 2];
+    const cssWidth = isMobile ? STEP_IMG_CSS_WIDTH.mobile() : STEP_IMG_CSS_WIDTH.desktop;
+    for (const i of targets) {
+      if (i < 0 || i >= TOTAL || decodedRef.current.has(i)) continue;
+      decodedRef.current.add(i);
+      const step = COOKING_STEPS[i];
+      preloadAndDecode(isMobile ? step.srcMobile : step.src, cssWidth);
+    }
+  }, [near, index, isMobile]);
 
   const markFailed = useCallback((i: number) => {
     setFailed((prev) => new Set(prev).add(i));
@@ -258,10 +295,11 @@ export default function StepsSection() {
             transition={{ duration: 0.4, ease: EASE_LUXE }}
           >
             {/* layered feathered-focus reveal — see file header.
-                Until the section first enters the viewport (once), only
-                a flat placeholder renders: zero image layers hydrate on
-                page load, the whole scene mounts on first approach. */}
-            {entered ? (
+                As soon as the section is NEAR (one viewport away) the real
+                image layers mount: by then the photos are preloading +
+                decoding, so the card is never empty — the tiny blurred
+                placeholder (layer 1 + ambient) covers it instantly. */}
+            {near ? (
               <StepImage
                 step={step}
                 index={index}
@@ -446,6 +484,10 @@ function StepImage({
 }) {
   const drift = direction * VIEWER.driftPx;
   const showReveal = !reducedMotion && !failed;
+  // STEP 4A-2 — the 800px variants serve mobile (saves ~60% of the bytes);
+  // this component only mounts once the section is near (post-hydration),
+  // so the viewport check can never cause an SSR hydration mismatch.
+  const isMobile = useIsMobileViewport(); // null until measured (one frame)
 
   return (
     <AnimatePresence initial={false} mode="popLayout">
@@ -529,7 +571,11 @@ function StepImage({
               </motion.div>
             )}
 
-            {/* LAYER 2 — sharp copy revealed by the expanding radial mask */}
+            {/* LAYER 2 — sharp copy revealed by the expanding radial mask.
+                Renders only once the viewport is measured, so the very
+                first request is the right variant. Until then the blurred
+                placeholder layers cover the card (never empty). */}
+            {isMobile !== null && (
             <motion.div
               className="absolute inset-0"
               initial={
@@ -552,16 +598,18 @@ function StepImage({
               style={{ willChange: busy ? "mask-image" : "auto" }}
             >
               <Image
-                src={step.src}
+                src={isMobile ? step.srcMobile : step.src}
                 alt={step.alt}
                 fill
                 priority={priority}
+                loading={priority ? undefined : "eager"}
                 sizes="(max-width: 768px) 100vw, 896px"
                 className={step.fit === "contain" ? "object-contain" : "object-cover"}
                 style={{ objectPosition: step.objectPosition }}
                 onError={onImageError}
               />
             </motion.div>
+            )}
           </>
         )}
       </motion.div>

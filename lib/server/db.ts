@@ -44,7 +44,7 @@ export interface DbProduct {
   tagline: string;
   description: string;
   highlights: string[];
-  images: { src: string; alt: string }[];
+  images: { src: string; srcMobile: string; alt: string }[];
   badge: string | null;
   is_active: boolean;
   options: DbProductOption[];
@@ -145,7 +145,7 @@ function getSupabaseAdmin(): SupabaseClient {
   if (supabaseAdmin) return supabaseAdmin;
   const env = getServerEnv();
   if (!env.supabaseUrl || !env.supabaseServiceKey) {
-    throw new Error("Supabase is not configured (need NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY).");
+    throw new Error("Supabase is not configured (need NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY, or the legacy SUPABASE_SERVICE_ROLE_KEY).");
   }
   supabaseAdmin = createClient(env.supabaseUrl, env.supabaseServiceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -325,7 +325,7 @@ export function getDb(): DbDriver {
   if (env.supabaseUrl && env.supabaseServiceKey) return supabaseDriver;
   throw new Error(
     "No database configured: set DATABASE_URL (direct Postgres) or " +
-      "NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY (Supabase)."
+      "NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SECRET_KEY (Supabase; legacy name SUPABASE_SERVICE_ROLE_KEY)."
   );
 }
 

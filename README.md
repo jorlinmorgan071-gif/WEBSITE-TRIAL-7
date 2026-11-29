@@ -1,6 +1,6 @@
 # Lake Flavour — Website
 
-Premium Fried Omena from Lake Victoria, Kenya. **Crisp. Golden. Straight from the lake.**
+Fried omena from Lake Victoria, Kenya — washed to remove stones and shell, fried in fresh vegetable oil, prepared to your taste. **Crisp. Golden. Straight from the lake.**
 Dark + gold design system, Next.js 14 (App Router), TypeScript, Tailwind CSS 3.
 
 - **Step 1** — design system, blur welcome intro, auto-advancing landing slides
@@ -30,15 +30,15 @@ Copy `.env.example` to `.env.local` and fill in. **`.env.local` is gitignored �
 | Variable | Where used | Notes |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | client + server | Public. Your Supabase **dev** project URL. |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | client + server | Public. Enables magic-link sign-in. |
-| `SUPABASE_SERVICE_ROLE_KEY` | server only | Bypasses RLS — used only in `lib/server/` (guarded by the `server-only` package). |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | client + server | Public. The new browser key (`sb_publishable_…`). The legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` fills the same slot. |
+| `SUPABASE_SECRET_KEY` | server only | Bypasses RLS — the new server key (`sb_secret_…`). The legacy `SUPABASE_SERVICE_ROLE_KEY` fills the same slot. Not a JWT: never send it as a Bearer token — `@supabase/supabase-js` handles it correctly. |
 | `RESEND_API_KEY` | server only | Resend API key for notifications. |
 | `RESEND_FROM` | server only | From address. Default `Lake Flavour <onboarding@resend.dev>`. |
 | `RESEND_SEND_TO_CUSTOMERS` | server only | `true` ONLY after verifying a sending domain (allows emailing customers). Default: owner email only. |
 | `RESEND_API_BASE_URL` | server only | Optional override of the Resend API base (tests point it at a local mock). |
 | `OWNER_EMAIL` | server only | Receives every new-order notification. |
 | `ADMIN_EMAILS` | server only | Comma-separated emails allowed to open `/admin` (magic link). |
-| `NEXT_PUBLIC_SITE_URL` | client + server | Absolute site URL for email links / Open Graph. |
+| `NEXT_PUBLIC_SITE_URL` | client + server | Absolute site URL for email links / Open Graph. On Vercel it falls back to the deployment URL when unset. |
 | `DATABASE_URL` | server only | Direct Postgres (local tests only; Supabase projects don't need it). |
 
 ## Database migrations
@@ -49,6 +49,7 @@ The SQL lives in `supabase/migrations/` (numbered, commented, idempotent — saf
 2. `0002_orders_order_items_order_events.sql` — order tables + RLS (**no public access at all**)
 3. `0003_order_functions.sql` — `create_order_v1` (atomic stock + order number + idempotency) and `set_order_status_v1` (status transitions + stock restore on cancel), `EXECUTE` granted to `service_role` only
 4. `0004_seed_catalogue.sql` — Fried Omena, 1 kg KES 400 / 2 kg KES 800, stock 50 each (owner edits stock in 4B)
+5. `0005_update_product_images.sql` — the owner's real product photos (WebP, 1200px source + 800px mobile variant in `public/images/products`)
 
 **On Supabase:** open the SQL editor of your dev project and run the files in order. (Re-running `0004` resets prices/stock to the seed values.)
 
@@ -81,6 +82,19 @@ node scripts/test-regression.mjs   # Steps 1–3 landing regression + headers/OG
 
 All E2E suites require `npm run build` first (they run `next start` themselves).
 Test values live in `.env.local` (gitignored); the ones in the repo during development are localhost-only mocks, never real secrets.
+Run `test-regression` BEFORE `test-catalogue` — the catalogue suite boots `next dev`, which replaces the production build in `.next` (re-run `npm run build` in between if you need `next start` afterwards).
+
+## Testing against the hosted dev project (Step 4A-2)
+
+With the real dev values in `.env.local` (Supabase URL + publishable/secret keys,
+NO `DATABASE_URL`) and a build made WITH those values:
+
+```bash
+node scripts/test-hosted-dev.mjs   # full orders E2E + RLS through the real project
+```
+
+It never emails the owner (the suite blanks `RESEND_API_KEY`); a single real
+owner notification is verified by hand with the app once, see `OWNER_EMAIL`.
 
 ## Project structure
 

@@ -28,6 +28,7 @@ import { BUSINESS } from "@/lib/business";
 import type { Product } from "@/lib/products";
 import { formatPrice, orderMessage, telHref, whatsappUrl } from "@/lib/order";
 import { EASE_LUXE } from "@/lib/design-tokens";
+import { useIsMobileViewport } from "@/lib/image-preload";
 import PriceTag from "./PriceTag";
 import SizeSelector from "./SizeSelector";
 
@@ -40,18 +41,22 @@ const PHOTO_SIZES = "(max-width: 768px) 92vw, 560px";
 
 export default function ProductShowcase({
   product,
-  entered,
+  near,
   reducedMotion,
 }: {
   product: Product;
-  /** True once the section has entered the viewport (gates image loads). */
-  entered: boolean;
+  /** True once the section is within about one viewport (gates image
+   *  loads — STEP 4A-2: photos load BEFORE the section enters). */
+  near: boolean;
   reducedMotion: boolean;
 }) {
   const [selectedId, setSelectedId] = useState(product.defaultOptionId);
   const [imageIndex, setImageIndex] = useState(0);
   /** Photo indices that failed to load (dark surface fallback). */
   const [failed, setFailed] = useState<Set<number>>(new Set());
+  // STEP 4A-2 — the 800px variant serves mobile; images only mount once
+  // the section is near (post-hydration), so no SSR mismatch is possible.
+  const isMobile = useIsMobileViewport();
 
   const selected =
     product.options.find((o) => o.id === selectedId) ?? product.options[0];
@@ -81,7 +86,7 @@ export default function ProductShowcase({
           className="absolute -inset-5 rounded-[2.5rem] bg-[radial-gradient(50%_50%_at_50%_50%,rgba(201,162,75,0.16),transparent_72%)] blur-2xl"
         />
         <div className="lift-card relative aspect-[4/3] overflow-hidden rounded-2xl border border-gold/20 bg-surface shadow-2xl shadow-black/60">
-          {entered ? (
+          {near && isMobile !== null ? (
             <AnimatePresence initial={false} mode="popLayout">
               <motion.div
                 key={`photo-${imageIndex}`}
@@ -103,9 +108,12 @@ export default function ProductShowcase({
                   <div className="absolute inset-0 bg-surface" />
                 ) : (
                   <Image
-                    src={photo.src}
+                    src={isMobile ? photo.srcMobile : photo.src}
                     alt={photo.alt}
                     fill
+                    // eager: the section is already near — fetch now (the
+                    // section preload+decodes the same urls ahead of this).
+                    loading="eager"
                     sizes={PHOTO_SIZES}
                     className="object-cover"
                     onError={() => markFailed(imageIndex)}
@@ -141,11 +149,12 @@ export default function ProductShowcase({
                     : "border-cream/15 opacity-80 hover:border-gold/50 hover:opacity-100"
                 }`}
               >
-                {entered && !failed.has(i) ? (
+                {near && isMobile !== null && !failed.has(i) ? (
                   <Image
-                    src={img.src}
+                    src={isMobile ? img.srcMobile : img.src}
                     alt=""
                     fill
+                    loading="eager"
                     sizes={PHOTO_SIZES}
                     className="object-cover"
                     onError={() => markFailed(i)}

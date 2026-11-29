@@ -9,6 +9,7 @@ import {
   useScroll,
   useTransform,
 } from "framer-motion";
+import { preloadAndDecode } from "@/lib/image-preload";
 import {
   EASE_LUXE,
   HERO_SLIDES,
@@ -19,13 +20,20 @@ import {
 /**
  * FEATURE B — Full-screen landing slides.
  *
- * - 100dvh hero, 6 slides, auto-advance every 6s, loops back after hero-6.
- * - Active slide crossfades (~1.4s) while a slow Ken Burns zoom runs
+ * - 100dvh hero, 6 slides, auto-advance every 4s, loops back after hero-6.
+ * - Slide 1 is SERVER-RENDERED with priority (fetchpriority="high"), so the
+ *   first paint already shows a photo under the blur intro — no dark blank.
+ * - The next slide is preloaded + DECODED as soon as the current one shows
+ *   (the exact /_next/image url — see lib/image-preload.ts). The rotation
+ *   only advances into a decoded slide; if one is not ready in time the
+ *   current slide HOLDS (never a blank frame), and advances the moment
+ *   decoding finishes.
+ * - Active slide crossfades (1.2s) while a slow Ken Burns zoom runs
  *   (scale 1 -> 1.08). Only transform/opacity are animated.
  * - Autoplay pauses while the tab is hidden (visibilitychange).
- * - Only the next slide is preloaded (next <Image> mounts ahead of time).
- * - First slide uses priority; a failed image falls back to the dark
- *   background via onError (no broken-image icon: the img is unmounted).
+ * - Only the next slide is mounted ahead of time (invisible, opacity 0).
+ * - A failed image falls back to the dark background via onError (no
+ *   broken-image icon: the img is unmounted).
  * - SCROLL FADE: scroll-linked opacity + gradient dissolve into #0A0A0A.
  */
 
@@ -69,9 +77,9 @@ function Slide({
         fill
         priority={priority}
         loading={priority ? undefined : "lazy"}
-        // Preload only the next slide: mount it just before its turn so the
-        // browser fetches it, but keep it invisible (opacity 0 above).
-        quality={85}
+        // The next slide is mounted just before its turn so the browser
+        // fetches it, but kept invisible (opacity 0 above). The explicit
+        // decoded-preload in lib/image-preload.ts warms the exact url.
         sizes="100vw"
         className="object-cover"
         onError={() => onImageError(index)}
@@ -85,6 +93,11 @@ export default function LandingHero() {
   const [failed, setFailed] = useState<Set<number>>(new Set());
   const reducedMotion = useReducedMotion();
   const sectionRef = useRef<HTMLElement>(null);
+  /** Slide indices whose photo is already preloaded + decoded. Slide 1 is
+   *  server-rendered with priority, so it counts as ready from the start. */
+  const readyRef = useRef<Set<number>>(new Set([0]));
+  /** The slide an interval tick is HOLDING for (advanced when it decodes). */
+  const pendingRef = useRef<number | null>(null);
 
   // SCROLL FADE — hero opacity is linked to scroll through the first
   // viewport height: 1 at top -> 0 once scrolled past, plus a gradient
@@ -95,25 +108,48 @@ export default function LandingHero() {
 
   const next = (active + 1) % HERO_SLIDES.length;
 
-  // Autoplay: advance every 6s; pause while the tab is hidden.
+  // Autoplay: advance every 4s — but only into a DECODED slide. If the next
+  // one is not ready in time, HOLD the current slide (no blank frame); the
+  // pendingRef advance below fires the moment decoding finishes. Pauses
+  // while the tab is hidden; no autoplay churn under reduced motion.
   useEffect(() => {
-    if (reducedMotion) return; // no autoplay churn under reduced motion
+    if (reducedMotion) return;
     const id = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        setActive((i) => (i + 1) % HERO_SLIDES.length);
+      if (document.visibilityState !== "visible") return;
+      const nextIdx = (active + 1) % HERO_SLIDES.length;
+      if (readyRef.current.has(nextIdx)) {
+        setActive(nextIdx);
+      } else {
+        pendingRef.current = nextIdx;
       }
     }, SLIDE_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [reducedMotion]);
+  }, [reducedMotion, active]);
 
-  // Preload only the next slide, shortly before it becomes active.
+  // Preload + DECODE the next slide as soon as the current one shows, using
+  // the exact optimized url the mounted <Image> will request (see
+  // lib/image-preload.ts — a raw-file preload would download twice).
   useEffect(() => {
-    const img = new window.Image();
-    img.src = HERO_SLIDES[next].src;
-  }, [next]);
+    if (failed.has(next) || readyRef.current.has(next)) return;
+    let cancelled = false;
+    preloadAndDecode(HERO_SLIDES[next].src, window.innerWidth).then(() => {
+      if (cancelled) return;
+      readyRef.current.add(next);
+      if (pendingRef.current === next) {
+        pendingRef.current = null;
+        setActive(next);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, next, failed]);
 
   const markFailed = useCallback((index: number) => {
     setFailed((prev) => new Set(prev).add(index));
+    // A failed slide must never stall the rotation: mark it ready so the
+    // next tick advances (its slot falls back to the dark background).
+    readyRef.current.add(index);
   }, []);
 
   // Smooth-scroll to the cooking steps section (gold "Explore" button).
@@ -172,8 +208,8 @@ export default function LandingHero() {
           The Taste of the Lake
         </h1>
         <p className="max-w-xl font-sans text-sm leading-relaxed text-cream/80 sm:text-base md:text-lg">
-          Premium Fried Omena — hand-prepared, sun-dried and fried to a
-          golden crisp. From Kenya&apos;s lakes straight to your table.
+          Fried omena from Lake Victoria — washed to remove stones and shell,
+          fried in fresh vegetable oil, and prepared to your taste.
         </p>
         <button
           type="button"

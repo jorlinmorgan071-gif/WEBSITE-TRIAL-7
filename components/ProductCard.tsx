@@ -12,17 +12,23 @@ import { MessageCircle } from "lucide-react";
 import { BUSINESS } from "@/lib/business";
 import type { Product } from "@/lib/products";
 import { formatPrice, orderMessage, whatsappUrl } from "@/lib/order";
+import { useIsMobileViewport } from "@/lib/image-preload";
 import PriceTag from "./PriceTag";
 
 export default function ProductCard({
   product,
-  entered,
+  near,
 }: {
   product: Product;
-  /** True once the section has entered the viewport (gates image loads). */
-  entered: boolean;
+  /** True once the section is within about one viewport (gates image loads —
+   *  STEP 4A-2: photos load BEFORE the section enters, not after). */
+  near: boolean;
 }) {
   const [failed, setFailed] = useState(false);
+  // STEP 4A-2 — the 800px variant serves mobile. The card only mounts its
+  // image once the section is near (post-hydration), so the viewport check
+  // can never cause an SSR hydration mismatch.
+  const isMobile = useIsMobileViewport();
 
   const option =
     product.options.find((o) => o.id === product.defaultOptionId) ??
@@ -33,11 +39,14 @@ export default function ProductCard({
   return (
     <article className="lift-card relative flex flex-col overflow-hidden rounded-2xl border border-gold/20 bg-surface shadow-2xl shadow-black/60">
       <div className="relative aspect-[4/3] w-full overflow-hidden">
-        {entered && !failed && photo ? (
+        {near && !failed && photo && isMobile !== null ? (
           <Image
-            src={photo.src}
+            src={isMobile ? photo.srcMobile : photo.src}
             alt={photo.alt}
             fill
+            // eager: the section is already near — fetch now (the section
+            // also preload+decodes the exact same urls ahead of this).
+            loading="eager"
             sizes="(max-width: 768px) 92vw, (max-width: 1024px) 45vw, 30vw"
             className="object-cover"
             onError={() => setFailed(true)}

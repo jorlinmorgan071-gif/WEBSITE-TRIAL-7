@@ -41,7 +41,14 @@ function mapDbProduct(row: DbProduct): Product {
     inStock,
     options,
     defaultOptionId: options[0]?.id ?? "",
-    images: row.images ?? [],
+    // Defensive: a database seeded before migration 0005 has no srcMobile on
+    // its image rows — fall back to the full source (mobile still works,
+    // next/image just optimizes from the larger file).
+    images: (row.images ?? []).map((img) => ({
+      src: img.src,
+      srcMobile: img.srcMobile ?? img.src,
+      alt: img.alt,
+    })),
   };
 }
 

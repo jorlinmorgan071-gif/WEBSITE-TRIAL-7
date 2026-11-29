@@ -19,6 +19,7 @@ import Image from "next/image";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { COOKING_STEPS } from "@/lib/steps";
 import { EASE_LUXE, MASK_FULL_PCT, VIEWER } from "@/lib/viewer-tokens";
+import { useIsMobileViewport } from "@/lib/image-preload";
 
 const TOTAL = COOKING_STEPS.length;
 const radialMask = (pct: number) =>
@@ -63,6 +64,9 @@ export default function StepLightbox({
 }) {
   const step = COOKING_STEPS[index];
   const reducedMotion = useReducedMotion();
+  // STEP 4A-2 — the 800px variants serve mobile; the lightbox only ever
+  // mounts client-side on open, so this can never mismatch the SSR markup.
+  const isMobile = useIsMobileViewport();
   const dialogRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   /** swipe tracking (touch) */
@@ -302,7 +306,7 @@ export default function StepLightbox({
                   transition={{ duration: VIEWER.revealS, ease: EASE_LUXE }}
                 >
                   <Image
-                    src={step.src}
+                    src={isMobile ? step.srcMobile : step.src}
                     alt={step.alt}
                     fill
                     sizes="100vw"

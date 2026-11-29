@@ -6,9 +6,12 @@
  * One product renders the featured showcase; two or more switch to a
  * responsive product grid (1 column mobile, 2 tablet, 3 desktop).
  *
- * The whole block enters with one small fade + rise the first time it
- * scrolls into view; product photos only start loading then too, keeping
- * the first page load light.
+ * STEP 4A-2 — the section watches for NEAR (about one viewport before it
+ * enters): from that moment every product photo is preloaded + decoded
+ * (the exact optimized urls the cards will request), and the mounted
+ * <Image> layers switch to eager loading. Photos are settled before the
+ * visitor scrolls in — no dark cards popping in late. The entrance
+ * animation still waits for the real entrance.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -20,19 +23,26 @@ import {
   type Product,
 } from "@/lib/products";
 import { EASE_LUXE } from "@/lib/design-tokens";
+import { preloadAndDecode, useIsMobileViewport } from "@/lib/image-preload";
 import ProductShowcase from "@/components/ProductShowcase";
 import ProductCard from "@/components/ProductCard";
 
-/**
- * STEP 4A — the section is now data-driven from the server: the page passes
- * the database-backed catalogue (or the lib/products.ts fallback when the
- * database is unreachable). One product renders the featured showcase; two or
- * more switch to the responsive product grid.
- */
+/** The CSS width a product photo occupies — mirrors the cards' sizes attr. */
+function productPhotoCssWidth(single: boolean): number {
+  const vw = window.innerWidth;
+  if (vw <= 768) return 0.92 * vw;
+  if (single) return 560;
+  if (vw <= 1024) return 0.45 * vw;
+  return 0.3 * vw;
+}
+
 export default function ProductsSection({ products }: { products: Product[] }) {
   const sectionRef = useRef<HTMLElement>(null);
   /** True once the section has entered the viewport (entrance reveal). */
   const [entered, setEntered] = useState(false);
+  /** True once the section is within about one viewport — preloading starts. */
+  const [near, setNear] = useState(false);
+  const isMobile = useIsMobileViewport();
 
   /* Reduced-motion must be applied AFTER mount: the server cannot know
    * the user's OS setting, so branching the render on it directly makes
@@ -58,6 +68,38 @@ export default function ProductsSection({ products }: { products: Product[] }) {
     io.observe(el);
     return () => io.disconnect();
   }, []);
+
+  /* NEAR — one viewport before entering: preload + decode every product
+   * photo (the exact /_next/image urls the cards request; see
+   * lib/image-preload.ts). By the time the section scrolls in, the photos
+   * are decoded and the cards paint instantly. */
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNear(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "100% 0px 100% 0px", threshold: 0 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    // wait for the viewport measurement so the first preload carries the
+    // right variant (never fetch desktop AND 800px for one photo)
+    if (!near || isMobile === null) return;
+    const cssWidth = productPhotoCssWidth(products.length === 1);
+    products.forEach((p) => {
+      p.images.forEach((img) =>
+        preloadAndDecode(isMobile ? img.srcMobile : img.src, cssWidth)
+      );
+    });
+  }, [near, products, isMobile]);
 
   return (
     <section
@@ -91,13 +133,13 @@ export default function ProductsSection({ products }: { products: Product[] }) {
         {products.length === 1 ? (
           <ProductShowcase
             product={products[0]}
-            entered={entered}
+            near={near}
             reducedMotion={reducedMotion}
           />
         ) : products.length > 1 ? (
           <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
             {products.map((p) => (
-              <ProductCard key={p.id} product={p} entered={entered} />
+              <ProductCard key={p.id} product={p} near={near} />
             ))}
           </div>
         ) : (

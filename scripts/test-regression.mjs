@@ -44,11 +44,17 @@ const run = async () => {
 
     await test("page renders 200", () => assert.equal(res.status, 200));
 
-    await test("landing sections render (product photos referenced; hero slides lazy by design)", () => {
-      // Product photos (Step 3 showcase) reference the landing images in the
-      // server HTML. The Step 1 hero SLIDES load their photos only when the
-      // section enters the viewport — by design, so they are absent from SSR.
-      assert.ok(html.includes("images/landing/hero-1"), "product photo reference missing");
+    await test("product photos referenced + hero slide 1 server-rendered (STEP 4A-2)", () => {
+      // The real product photos are referenced in the server HTML (via the
+      // serialized catalogue props). The hero's FIRST slide is now rendered
+      // on the server with priority + fetchpriority=high so the first paint
+      // already shows a photo (the remaining slides stay client-side).
+      assert.ok(
+        html.includes("images/products/fried-omena-1"),
+        "real product photo reference missing"
+      );
+      assert.ok(html.includes("hero-1.webp"), "hero slide 1 missing from server HTML");
+      assert.ok(/fetchpriority="high"/i.test(html), "hero slide 1 is not fetchpriority=high");
     });
 
     await test("steps viewer present (#steps)", () => {
